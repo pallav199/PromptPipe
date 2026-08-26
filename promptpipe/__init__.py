@@ -39,6 +39,7 @@ from promptpipe.core.usage import UsageTracker
 from promptpipe.document_loaders.text_loader import TextLoader
 from promptpipe.embeddings.base import BaseEmbeddings
 from promptpipe.embeddings.fake import FakeEmbeddings
+from promptpipe.embeddings.openai import OpenAIEmbeddings
 from promptpipe.memory.base import BaseMemory
 from promptpipe.memory.buffer import ConversationBufferMemory
 from promptpipe.memory.window import ConversationBufferWindowMemory
@@ -79,6 +80,7 @@ __all__ = [
     "LLMFrameworkError",
     "LLMResult",
     "ModelError",
+    "OpenAIEmbeddings",
     "OutputParsingError",
     "PromptTemplate",
     "ProviderUnavailableError",
