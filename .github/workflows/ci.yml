@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check promptpipe/ tests/ examples/
+      - name: Format (black)
+        run: black --check promptpipe/ tests/ examples/
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Types (mypy)
+        # The package, its tests, and its examples all stay type-clean.
+        run: mypy promptpipe/ tests/ examples/
+
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Tests (offline unit suite + coverage gate)
+        # Integration tests are deselected by default (pytest addopts) and
+        # would additionally skip without API keys — CI stays free and green.
+        # The coverage floor is enforced so it cannot silently erode.
+        run: >
+          pytest -q --cov=promptpipe --cov-report=term-missing
+          --cov-fail-under=95
+
+  lower-bounds:
+    # Guard the declared dependency floors: the suite must pass on the oldest
+    # versions pyproject.toml claims to support, not just the latest.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install minimum declared versions
+        run: |
+          pip install "pydantic==2.7" "jinja2==3.1" "python-dotenv==1.0" "numpy==1.26" \
+            "pytest>=8.2" "pytest-cov>=5.0" "pytest-asyncio>=0.23" \
+            "anthropic>=1.0" "openai>=3.0" "faiss-cpu>=1.8"
+          pip install --no-deps -e .
+      - name: Tests against the floors
+        run: pytest -q
+
+  examples-smoke:
+    # Every example must keep running offline against FakeLLM — they are the
+    # front door of the project and can rot silently otherwise.
+    runs-on: ubuntu-latest
+    env:
+      PROMPTPIPE_PROVIDER: fake
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Run all examples offline
+        run: for f in examples/*.py; do echo "::group::$f"; python "$f"; echo "::endgroup::"; done
+
+  audit:
+    # Known-CVE scan of the resolved dependency set.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]" pip-audit
+      - name: Audit dependencies
+        run: pip-audit
