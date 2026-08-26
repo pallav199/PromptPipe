@@ -1,31 +1,27 @@
-# --- Core ---
-pydantic>=2.7,<3.0          # schema validation for Tool inputs, structured output, config
-typing-extensions>=4.12     # backport typing features for broader compatibility
+# Development convenience file. The canonical dependency metadata lives in
+# pyproject.toml — for a normal install use:
+#   pip install .                      # core (fake mode works out of the box)
+#   pip install ".[anthropic,openai]"  # + provider SDKs
+#   pip install -e ".[dev]"            # everything needed to run the test suite
+# This file pins the same set for `pip install -r` workflows.
+
+# --- Core (mirrors [project].dependencies) ---
+pydantic>=2.7,<3.0          # schema validation for Tool inputs, structured output
 jinja2>=3.1                 # PromptTemplate variable substitution
-tenacity>=8.5                # retry/backoff logic around LLM API calls
 python-dotenv>=1.0          # load API keys from .env instead of hardcoding
+numpy>=1.26                 # cosine similarity math for the in-memory vector store
 
-# --- LLM Providers (uncomment the ones you're actually wiring up) ---
-anthropic>=0.34              # Anthropic Claude API client
-openai>=1.40                 # OpenAI API client
-google-genai>=0.1.0          # Google Gemini API client (official SDK)
+# --- Provider SDKs (optional extras: [anthropic], [openai]) ---
+anthropic>=1.0              # Anthropic Claude API client (retries handled by SDK)
+openai>=3.0                 # OpenAI API client (retries handled by SDK)
 
-# --- Tokenization ---
-tiktoken>=0.7                # token counting for context-window management
+# --- Vector store backends (optional extra: [faiss]; lazy-imported) ---
+faiss-cpu>=1.8              # FaissVectorStore backend (fast similarity kernel)
 
-# --- Embeddings / Vector Store (Phase 5+) ---
-numpy>=1.26                  # cosine similarity math for the in-memory vector store
-# faiss-cpu>=1.8              # optional: swap in once InMemoryVectorStore works
-# chromadb>=0.5                # optional: alternative vector store backend
-
-# --- CLI / Dev Experience ---
-rich>=13.7                   # pretty console output for example scripts
-pyyaml>=6.0                  # config files, if needed
-
-# --- Testing & Quality (dev only) ---
+# --- Testing & Quality (dev extra) ---
 pytest>=8.2
 pytest-cov>=5.0
-pytest-asyncio>=0.23         # for testing async Runnable.ainvoke() in Phase 7
+pytest-asyncio>=0.23        # async Runnable.ainvoke() tests
 black>=24.4
 ruff>=0.5
 mypy>=1.10

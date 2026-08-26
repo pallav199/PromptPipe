@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "promptpipe"
+dynamic = ["version"]
+description = "A minimal, from-scratch LLM orchestration framework: pipe-composable runnables, RAG, agents, and streaming — with zero-token testing built in."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Pallav Pradhan" }]
+maintainers = [{ name = "Pallav Pradhan" }]
+requires-python = ">=3.11"
+keywords = ["llm", "langchain-alternative", "rag", "agents", "pipelines"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+# Only what the package itself imports unconditionally (verified by import
+# audit): pydantic (tool schemas / parsers), jinja2 (PromptTemplate),
+# python-dotenv (provider config), numpy (vector-store math). Provider SDKs
+# and faiss are optional extras below.
+dependencies = [
+    "pydantic>=2.7,<3.0",
+    "jinja2>=3.1",
+    "python-dotenv>=1.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=1.0"]
+openai = ["openai>=3.0"]
+faiss = ["faiss-cpu>=1.8"]
+dev = [
+    "pytest>=8.2",
+    "pytest-cov>=5.0",
+    "pytest-asyncio>=0.23",
+    "black>=24.4",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    # Provider SDKs + faiss so the full test suite (unit + gated integration)
+    # can run from a single `pip install -e .[dev]`.
+    "anthropic>=1.0",
+    "openai>=3.0",
+    "faiss-cpu>=1.8",
+]
+
+[tool.setuptools.packages.find]
+include = ["promptpipe*"]
+
+[tool.setuptools.package-data]
+promptpipe = ["py.typed"]
+
+# Single source of truth for the version: promptpipe.__version__.
+[tool.setuptools.dynamic]
+version = { attr = "promptpipe.__version__" }
+
+[tool.pytest.ini_options]
+# Live-provider tests are opt-in: deselected by default, run explicitly with
+#   pytest -m integration
+# (and they additionally skip themselves when API keys are absent).
+addopts = "-m 'not integration'"
+markers = [
+    "integration: hits real LLM providers (deselected by default; costs tokens)",
+]
+asyncio_mode = "auto"
+
+[tool.black]
+line-length = 88
+
+[tool.ruff]
+line-length = 88
+
+[tool.mypy]
+# No python_version pin: numpy's shipped stubs require 3.12 syntax, so mypy
+# checks against the running interpreter. 3.11 runtime compatibility is
+# covered by the CI test matrix instead.
+warn_unused_ignores = true
+warn_redundant_casts = true
