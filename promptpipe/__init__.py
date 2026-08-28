@@ -5,7 +5,7 @@ Compose LLM applications from pipe-able building blocks::
     from promptpipe import FakeLLM, PromptTemplate, create_llm
 
     llm = create_llm()  # provider chosen by PROMPTPIPE_PROVIDER (.env)
-    chain = PromptTemplate("Tell me a joke about {topic}") | llm
+    chain = PromptTemplate("Tell me a joke about {{ topic }}") | llm
     print(chain.invoke({"topic": "ducks"}).content)
 
 Every component implements the :class:`Runnable` protocol, so any two pieces
@@ -43,7 +43,7 @@ from promptpipe.embeddings.openai import OpenAIEmbeddings
 from promptpipe.memory.base import BaseMemory
 from promptpipe.memory.buffer import ConversationBufferMemory
 from promptpipe.memory.window import ConversationBufferWindowMemory
-from promptpipe.models.factory import create_llm
+from promptpipe.models.factory import create_embeddings, create_llm
 from promptpipe.models.fake import FakeLLM
 from promptpipe.parsers.base import BaseOutputParser
 from promptpipe.parsers.json_parser import JSONOutputParser
@@ -97,6 +97,7 @@ __all__ = [
     "VectorStoreRetriever",
     "__version__",
     "coerce_runnable",
+    "create_embeddings",
     "create_llm",
     "tool",
 ]

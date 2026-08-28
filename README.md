@@ -8,7 +8,7 @@ in**. No LangChain imports; every piece is implemented here.
 from promptpipe import FakeLLM, PromptTemplate
 
 llm = FakeLLM(response="Why did the duck cross the road? To prove he wasn't chicken!")
-chain = PromptTemplate("Tell me a joke about {topic}") | llm | (lambda r: r.content.upper())
+chain = PromptTemplate("Tell me a joke about {{ topic }}") | llm | (lambda r: r.content.upper())
 print(chain.invoke({"topic": "ducks"}))
 ```
 
@@ -82,7 +82,7 @@ tracker = UsageTracker(prices={
     "gpt-4o-mini": {"input": 0.15, "output": 0.60},   # USD per 1M tokens
 })
 tracked = tracker.wrap(create_llm())       # drop-in Runnable wrapper
-chain = PromptTemplate("Summarize: {text}") | tracked
+chain = PromptTemplate("Summarize: {{ text }}") | tracked
 chain.invoke({"text": "..."})
 print(tracker.totals)  # {'prompt_tokens': .., 'completion_tokens': ..,
                        #  'total_tokens': .., 'calls': 1, 'cost_usd': 0.000123}
@@ -132,21 +132,6 @@ store.save("index.json")                   # persist; store.load() restores it
 
 Retrievers accept anything implementing the `BaseVectorStore` contract —
 bring your own backend without touching pipeline code.
-
-### RAG in five lines
-
-```python
-from promptpipe import (
-    FakeEmbeddings, InMemoryVectorStore, RecursiveCharacterTextSplitter,
-    TextLoader, VectorStoreRetriever,
-)
-
-docs = TextLoader("guide.txt").load()
-chunks = RecursiveCharacterTextSplitter(chunk_size=200).split_documents(docs)
-store = InMemoryVectorStore(FakeEmbeddings())      # swap in FaissVectorStore at scale
-store.add_documents(chunks)
-hits = VectorStoreRetriever(store, k=3).invoke("capital of France?")
-```
 
 ## Testing that costs $0
 

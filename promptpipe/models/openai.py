@@ -88,6 +88,7 @@ class OpenAIChatModel(BaseLanguageModel):
         self,
         model_name: str = "gpt-4o-mini",
         api_key: str | None = None,
+        base_url: str | None = None,
         max_tokens: int = 16000,
         timeout: float | None = None,
         max_retries: int | None = None,
@@ -101,6 +102,8 @@ class OpenAIChatModel(BaseLanguageModel):
             model_name: OpenAI model id (e.g. "gpt-4o-mini").
             api_key: Explicit API key; omit to let the SDK resolve it from the
                 environment.
+            base_url: Custom base URL (e.g. "http://localhost:11434/v1" for Ollama
+                or an enterprise proxy); None keeps the SDK default.
             max_tokens: Maximum tokens to generate (the ceiling, not a target),
                 sent as ``max_completion_tokens``.
             timeout: Per-request timeout in seconds forwarded to the SDK;
@@ -115,6 +118,7 @@ class OpenAIChatModel(BaseLanguageModel):
         """
         self.model_name = model_name
         self.api_key = api_key
+        self.base_url = base_url
         self.max_tokens = max_tokens
         self.timeout = timeout
         self.max_retries = max_retries
@@ -127,11 +131,13 @@ class OpenAIChatModel(BaseLanguageModel):
         )
         self._async_client = async_client
 
-    def _build_client(self, cls):
+    def _build_client(self, cls: type[Any]) -> Any:
         """Construct a sync/async client of `cls`, passing overrides only when given."""
         options: dict[str, Any] = {}
         if self.api_key is not None:
             options["api_key"] = self.api_key
+        if self.base_url is not None:
+            options["base_url"] = self.base_url
         if self.timeout is not None:
             options["timeout"] = self.timeout
         if self.max_retries is not None:

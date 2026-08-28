@@ -22,6 +22,10 @@ class JSONOutputParser(BaseOutputParser[dict[str, Any] | list[Any]]):
         return extract_json(result.content)
 
 
+# Alias for interface compatibility with PascalCase naming
+JsonOutputParser = JSONOutputParser
+
+
 def extract_json(text: str) -> Any:
     """Pull the first JSON value out of raw LLM text and decode it.
 
@@ -32,35 +36,43 @@ def extract_json(text: str) -> Any:
         OutputParsingError: If no decodable JSON value is present.
     """
     original = text
-    text = text.strip()
+    cleaned = text.strip()
 
     # Prefer an explicitly fenced block when markdown formatting is present.
-    match = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL)
+    match = re.search(r"```(?:json)?\s*(.*?)\s*```", cleaned, re.DOTALL)
     if match:
-        text = match.group(1).strip()
+        fenced_candidate = match.group(1).strip()
+        try:
+            return json.loads(fenced_candidate)
+        except json.JSONDecodeError:
+            pass
 
+    # Try full text directly (bare JSON object, array, or primitive)
     try:
-        return json.loads(text)
+        return json.loads(cleaned)
     except json.JSONDecodeError:
         pass
 
     # Fall back to scanning for balanced regions — handles prose-wrapped or
     # trailing-commented JSON that models emit in practice.
-    for candidate in _balanced_regions(text):
+    for candidate in _balanced_regions(cleaned):
         try:
             return json.loads(candidate)
         except json.JSONDecodeError:
             continue
 
     raise OutputParsingError(
-        f"Failed to parse JSON from LLM output: {text[:200]}", raw_output=original
+        f"Failed to parse JSON from LLM output: {cleaned[:200]}", raw_output=original
     )
+
+
+_BRACKET_PAIRS: dict[str, str] = {"{": "}", "[": "]"}
 
 
 def _balanced_regions(text: str) -> Iterator[str]:
     """Yield string-aware balanced {...} and [...] substrings, outermost first."""
     for index, char in enumerate(text):
-        if char not in "{[":
+        if char not in _BRACKET_PAIRS:
             continue
         end = _matching_index(text, index)
         if end != -1:
@@ -69,10 +81,17 @@ def _balanced_regions(text: str) -> Iterator[str]:
 
 def _matching_index(text: str, open_index: int) -> int:
     """Index of the bracket closing text[open_index], honoring string literals."""
-    closer = "}" if text[open_index] == "{" else "]"
-    depth = 0
+    if (
+        open_index < 0
+        or open_index >= len(text)
+        or text[open_index] not in _BRACKET_PAIRS
+    ):
+        return -1
+
+    stack: list[str] = []
     in_string = False
     escaped = False
+
     for i in range(open_index, len(text)):
         char = text[i]
         if in_string:
@@ -84,10 +103,11 @@ def _matching_index(text: str, open_index: int) -> int:
                 in_string = False
         elif char == '"':
             in_string = True
-        elif char in "{[":
-            depth += 1
-        elif char == closer:
-            depth -= 1
-            if depth == 0:
+        elif char in _BRACKET_PAIRS:
+            stack.append(char)
+        elif char in ("}", "]"):
+            if not stack or _BRACKET_PAIRS[stack.pop()] != char:
+                return -1
+            if not stack:
                 return i
     return -1

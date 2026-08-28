@@ -4,6 +4,20 @@ from typing import Any
 
 from promptpipe.tools.base import tool
 
+_MAX_EXPONENT = 10000
+
+
+def _safe_pow(base: Any, exp: Any) -> Any:
+    """Safely compute base ** exp with exponent magnitude guard.
+
+    Guards against CPU starvation and memory exhaustion from computing huge powers
+    (e.g., 9**99999999).
+    """
+    if abs(exp) > _MAX_EXPONENT:
+        raise ValueError(f"exponent {exp!r} exceeds maximum limit of {_MAX_EXPONENT}")
+    return operator.pow(base, exp)
+
+
 # Supported binary operators, mapped to their safe implementations.
 _BIN_OPS: dict[type[ast.operator], Any] = {
     ast.Add: operator.add,
@@ -12,7 +26,7 @@ _BIN_OPS: dict[type[ast.operator], Any] = {
     ast.Div: operator.truediv,
     ast.FloorDiv: operator.floordiv,
     ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
+    ast.Pow: _safe_pow,
 }
 
 # Supported unary operators.
@@ -22,7 +36,7 @@ _UNARY_OPS: dict[type[ast.unaryop], Any] = {
 }
 
 
-def _eval_node(node: ast.expr) -> float | int:
+def _eval_node(node: ast.AST) -> Any:
     """Recursively evaluate a whitelisted AST subtree."""
     if isinstance(node, ast.Expression):
         return _eval_node(node.body)
@@ -48,10 +62,10 @@ def calculate(expression: str) -> str:
     """
     try:
         tree = ast.parse(expression, mode="eval")
-        result = _eval_node(tree.body)
-    except (SyntaxError, ValueError, ZeroDivisionError) as e:
+        result = _eval_node(tree)
+        return str(result)
+    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError, TypeError) as e:
         return f"Error: cannot evaluate {expression!r} ({e})"
-    return str(result)
 
 
 calculator = tool(

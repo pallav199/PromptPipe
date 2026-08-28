@@ -19,10 +19,8 @@ class BaseTextSplitter(ABC):
 
     def split_documents(self, documents: list[Document]) -> list[Document]:
         """Split Documents into smaller Documents, preserving their metadata."""
-        split_docs: list[Document] = []
-        for doc in documents:
-            for chunk in self.split_text(doc.page_content):
-                split_docs.append(
-                    Document(page_content=chunk, metadata=dict(doc.metadata))
-                )
-        return split_docs
+        return [
+            Document(page_content=chunk, metadata=dict(doc.metadata))
+            for doc in documents
+            for chunk in self.split_text(doc.page_content)
+        ]

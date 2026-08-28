@@ -251,6 +251,46 @@ class TestAnthropicChatModel:
         built = model._build_client(lambda **options: options)
         assert built == {}
 
+    def test_build_client_forwards_base_url(self):
+        model = AnthropicChatModel(base_url="https://anthropic.proxy.internal/v1")
+        built = model._build_client(lambda **options: options)
+        assert built == {"base_url": "https://anthropic.proxy.internal/v1"}
+
+    def test_build_client_forwards_all_options(self):
+        model = AnthropicChatModel(
+            api_key="sk-ant-test",
+            base_url="https://anthropic.proxy.internal/v1",
+            timeout=12.5,
+            max_retries=5,
+        )
+        built = model._build_client(lambda **options: options)
+        assert built == {
+            "api_key": "sk-ant-test",
+            "base_url": "https://anthropic.proxy.internal/v1",
+            "timeout": 12.5,
+            "max_retries": 5,
+        }
+
+    def test_async_client_lazy_initialization(self):
+        model = AnthropicChatModel(
+            api_key="sk-ant-test",
+            base_url="https://anthropic.proxy.internal/v1",
+        )
+        assert model._async_client is None
+        created = []
+
+        def stub_build(cls):
+            created.append(cls)
+            return "stub_async_anthropic"
+
+        model._build_client = stub_build
+        client = model.async_client
+        assert client == "stub_async_anthropic"
+        assert created == [anthropic.AsyncAnthropic]
+        # Subsequent access does not rebuild
+        assert model.async_client == "stub_async_anthropic"
+        assert len(created) == 1
+
 
 class _StubOpenAICompletions:
     def __init__(self, fail=False):
@@ -499,6 +539,50 @@ class TestOpenAIChatModel:
         model = OpenAIChatModel(client=client)
         with pytest.raises(ProviderUnavailableError):
             model.generate("Hi")
+
+    def test_build_client_defaults_when_no_overrides(self):
+        model = OpenAIChatModel()
+        built = model._build_client(lambda **options: options)
+        assert built == {}
+
+    def test_build_client_forwards_base_url(self):
+        model = OpenAIChatModel(base_url="http://localhost:11434/v1")
+        built = model._build_client(lambda **options: options)
+        assert built == {"base_url": "http://localhost:11434/v1"}
+
+    def test_build_client_forwards_all_options(self):
+        model = OpenAIChatModel(
+            api_key="sk-test",
+            base_url="http://localhost:11434/v1",
+            timeout=30.0,
+            max_retries=4,
+        )
+        built = model._build_client(lambda **options: options)
+        assert built == {
+            "api_key": "sk-test",
+            "base_url": "http://localhost:11434/v1",
+            "timeout": 30.0,
+            "max_retries": 4,
+        }
+
+    def test_async_client_lazy_initialization(self):
+        model = OpenAIChatModel(
+            api_key="sk-test",
+            base_url="http://localhost:11434/v1",
+        )
+        assert model._async_client is None
+        created = []
+
+        def stub_build(cls):
+            created.append(cls)
+            return "stub_async_openai"
+
+        model._build_client = stub_build
+        client = model.async_client
+        assert client == "stub_async_openai"
+        assert created == [openai.AsyncOpenAI]
+        assert model.async_client == "stub_async_openai"
+        assert len(created) == 1
 
 
 class TestDefaults:

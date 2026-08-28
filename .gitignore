@@ -10,3 +10,10 @@ dist/
 build/
 .ruff_cache/
 .mypy_cache/
+AGENT.md
+CHANGELOG.md
+DEAD_ENDS.md
+PROJECT.md
+TEST_INFRA.md
+TEST_READY.md
+.agents/

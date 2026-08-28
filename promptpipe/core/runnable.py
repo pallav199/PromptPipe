@@ -1,9 +1,10 @@
 import asyncio
+import inspect
 import logging
 import time
 import uuid
 from abc import abstractmethod
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
 logger = logging.getLogger(__name__)
@@ -36,7 +37,9 @@ class Runnable(Protocol[InputType_contra, OutputType_co]):
         """Execute the runnable on the provided input data."""
         ...
 
-    def __or__(self, other: "Runnable[Any, Any]") -> "RunnableSequence[Any, Any]":
+    def __or__(
+        self, other: "Runnable[Any, Any] | Callable[..., Any]"
+    ) -> "RunnableSequence[Any, Any]":
         """Overload the pipe operator (|) to compose runnables into a sequence.
 
         Typed loosely on purpose: variance-carrying generics here make mypy
@@ -101,26 +104,27 @@ class RunnableSequence(Runnable[InputType_contra, OutputType_co]):
 
     def invoke(self, input_data: InputType_contra, **kwargs: Any) -> OutputType_co:
         """Execute the first runnable, then pass its output to the second runnable."""
-        run_id = uuid.uuid4().hex[:8]
-        logger.debug("[%s] step 1 start: %s", run_id, type(self.first).__name__)
-        started = time.perf_counter()
+        if logger.isEnabledFor(logging.DEBUG):
+            run_id = uuid.uuid4().hex[:8]
+            logger.debug("[%s] step 1 start: %s", run_id, type(self.first).__name__)
+            started = time.perf_counter()
+            intermediate = self.first.invoke(input_data, **kwargs)
+            logger.debug(
+                "[%s] step 1 done in %.1fms",
+                run_id,
+                (time.perf_counter() - started) * 1000,
+            )
+            logger.debug("[%s] step 2 start: %s", run_id, type(self.second).__name__)
+            started = time.perf_counter()
+            result = self.second.invoke(intermediate, **kwargs)
+            logger.debug(
+                "[%s] step 2 done in %.1fms",
+                run_id,
+                (time.perf_counter() - started) * 1000,
+            )
+            return result
         intermediate = self.first.invoke(input_data, **kwargs)
-        logger.debug(
-            "[%s] step 1 done in %.1fms",
-            run_id,
-            (time.perf_counter() - started) * 1000,
-        )
-        # Note: In a complete implementation, kwargs might need to be split or routed
-        # depending on the runnables. For now, we pass them down the chain.
-        logger.debug("[%s] step 2 start: %s", run_id, type(self.second).__name__)
-        started = time.perf_counter()
-        result = self.second.invoke(intermediate, **kwargs)
-        logger.debug(
-            "[%s] step 2 done in %.1fms",
-            run_id,
-            (time.perf_counter() - started) * 1000,
-        )
-        return result
+        return self.second.invoke(intermediate, **kwargs)
 
     def stream(self, input_data: InputType_contra, **kwargs: Any) -> Iterator[Any]:
         """Stream the final step while eagerly running everything before it.
@@ -157,14 +161,27 @@ class RunnableLambda(Runnable[InputType_contra, OutputType_co]):
     dict); wrapping the adapter keeps every link in the chain a Runnable.
     """
 
-    def __init__(self, func):
+    def __init__(self, func: Callable[..., Any]) -> None:
         self.func = func
 
     def invoke(self, input_data: InputType_contra, **kwargs: Any) -> OutputType_co:
         return self.func(input_data, **kwargs)
 
+    async def ainvoke(
+        self, input_data: InputType_contra, **kwargs: Any
+    ) -> OutputType_co:
+        """Execute the wrapped function asynchronously.
 
-def coerce_runnable(value: Any) -> Runnable:
+        If the wrapped function is an async coroutine function, it is directly
+        awaited on the active event loop. Otherwise, it is offloaded to a
+        worker thread via asyncio.to_thread to prevent blocking the event loop.
+        """
+        if inspect.iscoroutinefunction(self.func):
+            return await self.func(input_data, **kwargs)
+        return await asyncio.to_thread(self.func, input_data, **kwargs)
+
+
+def coerce_runnable(value: Any) -> Runnable[Any, Any]:
     """Return value as-is if it is already Runnable-like, else wrap callables."""
     if hasattr(value, "invoke"):
         return value
